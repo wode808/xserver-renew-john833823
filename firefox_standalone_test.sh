@@ -59,6 +59,8 @@ echo "Focus after address test: $(xdotool getwindowfocus 2>/dev/null || echo unk
 # Restore the page without navigating to the test string.
 xdotool key --clearmodifiers Escape
 sleep 1
+echo '===== Focus after Escape ====='
+xdotool getwindowfocus || true
 if [ -n "${CLICK_X:-}" ] && [ -n "${CLICK_Y:-}" ]; then
   if ! [[ "$CLICK_X" =~ ^[0-9]+$ && "$CLICK_Y" =~ ^[0-9]+$ ]]; then
     echo 'Coordinates must be nonnegative integers'; exit 2
@@ -71,12 +73,27 @@ if [ -n "${CLICK_X:-}" ] && [ -n "${CLICK_Y:-}" ]; then
   echo '===== Pointer after movement ====='
   xdotool getmouselocation --shell
   scrot screenshots/firefox_pointer_position.png
-  xdotool click --clearmodifiers 1
+  echo '===== Active window and pointer target before click ====='
+  xdotool getactivewindow || true
+  xdotool getwindowfocus || true
+  xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
+  xdotool mousedown 1
+  sleep 0.2
+  xdotool mouseup 1
   sleep 1
+  echo '===== Focus after mouse down/up ====='
+  xdotool getwindowfocus || true
+  scrot screenshots/firefox_click_focus.png
   echo '===== Typing harmless test text (no form submission) ====='
   xdotool type --clearmodifiers --delay 120 'X11_INPUT_TEST_123'
   sleep 2
   scrot screenshots/firefox_input_test.png
+  echo '===== Keyboard-only focus comparison (Ctrl+L, Escape, Tab) ====='
+  xdotool key --clearmodifiers ctrl+l
+  xdotool key --clearmodifiers Escape
+  xdotool key --clearmodifiers Tab
+  sleep 1
+  scrot screenshots/firefox_tab_focus.png
   echo '===== Pointer after click and typing ====='
   xdotool getmouselocation --shell
   sleep 3
