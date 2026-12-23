@@ -3,6 +3,10 @@ set -euo pipefail
 export MOZ_ENABLE_WAYLAND=0
 export NO_AT_BRIDGE=1
 URL='https://secure.xserver.ne.jp/xapanel/login/xvps'
+# Launch a window manager inside the existing Xvfb display.
+openbox > openbox.log 2>&1 &
+OPENBOX_PID=$!
+sleep 2
 mkdir -p screenshots
 PROFILE="$(mktemp -d)"
 cat > "$PROFILE/user.js" <<'PREFS'
@@ -17,7 +21,7 @@ user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 PREFS
 firefox --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "$URL" > firefox-standalone.log 2>&1 &
 FIREFOX_PID=$!
-trap 'kill "$FIREFOX_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
+trap 'kill "$FIREFOX_PID" "$OPENBOX_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
 sleep 18
 # Pick largest visible Firefox window rather than a small popup.
 WINDOW_ID=''
@@ -35,7 +39,10 @@ done < <(xdotool search --onlyvisible --class firefox 2>/dev/null || true)
 if [ -z "$WINDOW_ID" ]; then echo 'Firefox visible window not found'; exit 1; fi
 echo "Selected Firefox window: $WINDOW_ID"
 xdotool getwindowgeometry --shell "$WINDOW_ID"
-# No windowactivate: Xvfb has no EWMH window manager.
+# Openbox provides EWMH focus handling.
+xdotool windowactivate --sync "$WINDOW_ID" || true
+xdotool windowfocus --sync "$WINDOW_ID" || true
+echo "Focused window: $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
 scrot screenshots/firefox_before.png
 if [ -n "${CLICK_X:-}" ] && [ -n "${CLICK_Y:-}" ]; then
   if ! [[ "$CLICK_X" =~ ^[0-9]+$ && "$CLICK_Y" =~ ^[0-9]+$ ]]; then
