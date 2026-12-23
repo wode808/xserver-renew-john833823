@@ -69,7 +69,8 @@ xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
 printf '\n===== Pointer before =====\n'
 xdotool getmouselocation --shell
 printf '\n===== Keyboard-only username input diagnostic =====\n'
-xdotool key --clearmodifiers ctrl+l
+# Do not press Ctrl+L here: it focuses the browser address bar, not the webpage.
+# Start keyboard navigation from the loaded XServer page.
 sleep 1
 for i in $(seq 1 4); do
   xdotool key --clearmodifiers Tab
@@ -92,30 +93,23 @@ sleep 1
 scrot screenshots/xserver_turnstile_focus.png
 echo '[OK] XServer form screenshots saved; no login submitted.'
 
-printf '\n===== Local checkbox Space key test =====\n'
-cat > "$PROFILE/local_checkbox_test.html" <<'HTML'
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Local checkbox test</title>
-<h1>本地空格键复选框测试</h1>
-<label><input id="check" type="checkbox" autofocus> 按空格切换状态</label>
-<p id="result">尚未勾选</p>
-<script>
-document.getElementById('check').addEventListener('change',e=>{
-  document.getElementById('result').textContent=e.target.checked?'测试成功：已勾选':'尚未勾选';
-});
-</script></html>
-HTML
-echo "[INFO] Opening local checkbox test page"
-xdotool key --clearmodifiers ctrl+l
-xdotool type --clearmodifiers --delay 10 "file://$PROFILE/local_checkbox_test.html"
-xdotool key --clearmodifiers Return
-sleep 3
-scrot screenshots/local_checkbox_before.png
-echo "[OK] local_checkbox_before.png saved"
+printf '\n===== XServer webpage checkbox Space key test =====\n'
+
+# Focus remains in the XServer webpage after the password-field Tab.
+# Capture the actual server page before and after sending Space.
+echo "[INFO] Active Firefox window:"
+xdotool getwindowfocus
+xdotool getwindowname "$(xdotool getwindowfocus)"
+echo "[INFO] Keyboard focus window:"
+xdotool getwindowfocus
+scrot screenshots/xserver_checkbox_before.png
+
+echo "[INFO] Sending Space to the currently focused XServer webpage element"
 xdotool key --clearmodifiers space
-sleep 1
-scrot screenshots/local_checkbox_after.png
-echo "[OK] local_checkbox_after.png saved"
-echo 'Local Space key test complete. No XServer login submitted.'
+sleep 3
+scrot screenshots/xserver_checkbox_after.png
+echo "[OK] Captured the XServer page before and after Space."
+echo '[DONE] No local HTML page was created or opened; no login submitted.'
 
 echo '[DONE] Screenshots:'
 ls -lh screenshots/*.png
