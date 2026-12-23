@@ -42,8 +42,18 @@ if [ -n "${CLICK_X:-}" ] && [ -n "${CLICK_Y:-}" ]; then
     echo 'Coordinates must be nonnegative integers'; exit 2
   fi
   echo "Clicking screen coordinates: $CLICK_X $CLICK_Y"
+  echo '===== Pointer before ====='
+  xdotool getmouselocation --shell
+  echo '===== Firefox window ====='
+  xdotool getwindowgeometry --shell "$WINDOW_ID"
   xdotool mousemove --sync "$CLICK_X" "$CLICK_Y"
-  xdotool click 1
+  sleep 1
+  echo '===== Pointer after movement ====='
+  xdotool getmouselocation --shell
+  scrot screenshots/firefox_pointer_position.png
+  xdotool click --clearmodifiers 1
+  echo '===== Pointer after click ====='
+  xdotool getmouselocation --shell
   sleep 12
   scrot screenshots/firefox_after.png
 fi
