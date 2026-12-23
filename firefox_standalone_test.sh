@@ -1,44 +1,89 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export MOZ_ENABLE_WAYLAND=0
-mkdir -p screenshots
-TEST_DIR=$(mktemp -d "$HOME/firefox-input-test.XXXXXX")
-trap 'rm -rf "$TEST_DIR"; kill ${FF_PID:-} ${WM_PID:-} 2>/dev/null || true' EXIT
-cat > "$TEST_DIR/test.html" <<'HTML'
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Keyboard input test</title>
-<style>body{font:22px sans-serif;margin:80px}label{display:block;margin:25px 0}input{font:22px sans-serif;padding:12px}input:focus{outline:3px solid #0877ef}</style>
-<h1>Firefox 键盘输入测试</h1>
-<label>用户名 <input id="user" autocomplete="off" autofocus></label>
-<label>密码 <input id="pass" type="password" autocomplete="off"></label>
-<label><input id="check" type="checkbox"> 空格键测试复选框</label>
-<p id="result">复选框尚未勾选</p>
-<script>document.getElementById('check').addEventListener('change',e=>document.getElementById('result').textContent=e.target.checked?'空格键测试成功：已勾选':'复选框尚未勾选');</script>
-</html>
-HTML
-openbox > openbox.log 2>&1 & WM_PID=$!
-PROFILE="$TEST_DIR/profile"; mkdir -p "$PROFILE"
+export MOZ_ENABLE_WAYLAND=0 NO_AT_BRIDGE=1
+URL='https://secure.xserver.ne.jp/xapanel/login/xvps'
+mkdir -p screenshots "$HOME/.mozilla/firefox"
+openbox > openbox.log 2>&1 &
+WM_PID=$!
+# Use a profile under HOME rather than /tmp (important for confined Firefox packages).
+PROFILE=$(mktemp -d "$HOME/.mozilla/firefox/standalone-test.XXXXXX")
 cat > "$PROFILE/user.js" <<'PREFS'
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.translations.automaticallyPopup", false);
+user_pref("browser.translations.enable", false);
 PREFS
+FF_PID=''
+cleanup() {
+  if [[ -n "$FF_PID" ]]; then kill "$FF_PID" 2>/dev/null || true; fi
+  kill "$WM_PID" 2>/dev/null || true
+  rm -rf -- "$PROFILE"
+}
+trap cleanup EXIT
+sleep 2
 FIREFOX_BIN=/usr/bin/firefox
-"$FIREFOX_BIN" --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "file://$TEST_DIR/test.html" > firefox-test.log 2>&1 & FF_PID=$!
-sleep 12
-WINDOW=$(xdotool search --onlyvisible --name 'Keyboard input test' | head -n 1)
-[ -n "$WINDOW" ] || { echo 'Test window not found'; exit 1; }
-xdotool windowactivate --sync "$WINDOW" || true
-xdotool windowfocus --sync "$WINDOW" || true
-scrot screenshots/00_before.png
-# The local test page autofocuses the username field.
-xdotool type --clearmodifiers --delay 90 'TEST_USERNAME'
+[[ -x "$FIREFOX_BIN" ]] || { echo "Missing /usr/bin/firefox"; exit 5; }
+REAL_BIN=$(readlink -f "$FIREFOX_BIN")
+echo "Firefox binary: $REAL_BIN"
+if [[ "$REAL_BIN" == /snap/* ]]; then echo "ERROR: Snap Firefox detected"; exit 5; fi
+"$FIREFOX_BIN" --version
+printf 'Profile directory: %s\n' "$PROFILE"
+"$FIREFOX_BIN" --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "$URL" > firefox-standalone.log 2>&1 &
+FF_PID=$!
+sleep 18
+printf '\n===== Firefox windows =====\n'
+WINDOW_ID=''
+MAX_AREA=0
+while IFS= read -r wid; do
+  [[ -n "$wid" ]] || continue
+  title=$(xdotool getwindowname "$wid" 2>/dev/null || true)
+  geo=$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null || true)
+  w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+  h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+  printf 'id=%s title=%s width=%s height=%s\n' "$wid" "$title" "$w" "$h"
+  if [[ "$title" == *'Profile Missing'* ]]; then
+    echo 'ERROR: Firefox profile missing dialog detected'
+    scrot screenshots/firefox_profile_error.png || true
+    tail -n 60 firefox-standalone.log || true
+    exit 3
+  fi
+  if [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]] && ((w*h > MAX_AREA)); then
+    WINDOW_ID=$wid; MAX_AREA=$((w*h))
+  fi
+done < <(xdotool search --onlyvisible --class firefox 2>/dev/null || true)
+if [[ -z "$WINDOW_ID" || "$MAX_AREA" -lt 300000 ]]; then
+  echo 'ERROR: No full-size Firefox page window'
+  scrot screenshots/firefox_startup_error.png || true
+  tail -n 60 firefox-standalone.log || true
+  exit 4
+fi
+echo "Selected Firefox page window: $WINDOW_ID"
+xdotool getwindowgeometry --shell "$WINDOW_ID"
+xdotool windowactivate --sync "$WINDOW_ID" || true
+xdotool windowfocus --sync "$WINDOW_ID" || true
+scrot screenshots/firefox_before.png
+xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
+printf '\n===== Pointer before =====\n'
+xdotool getmouselocation --shell
+printf '\n===== Keyboard-only username input diagnostic =====\n'
+xdotool key --clearmodifiers ctrl+l
 sleep 1
-scrot screenshots/username_attempt.png
+for i in $(seq 1 6); do
+  xdotool key --clearmodifiers Tab
+  sleep 0.5
+  echo "Tab $i: X11 focus $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
+  scrot "screenshots/firefox_tab_$(printf '%02d' "$i").png"
+done
+echo 'Entering dummy username on XServer page'
+xdotool type --clearmodifiers --delay 100 'TEST_USERNAME'
+sleep 1
+scrot screenshots/xserver_username.png
 xdotool key --clearmodifiers Tab
-xdotool type --clearmodifiers --delay 90 'TEST_PASSWORD'
 sleep 1
-scrot screenshots/password_attempt.png
+xdotool type --clearmodifiers --delay 100 'TEST_PASSWORD'
+sleep 1
+scrot screenshots/xserver_password.png
 xdotool key --clearmodifiers Tab
-xdotool key --clearmodifiers space
 sleep 1
-scrot screenshots/space_attempt.png
-echo 'Test complete. Only a local test page was used.'
+scrot screenshots/xserver_next_focus.png
+echo 'XServer form input diagnostic finished; security challenge not activated; no login submitted.'
