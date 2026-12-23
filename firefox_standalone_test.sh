@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-echo "[START] Firefox XServer + local checkbox diagnostic"
+
+echo '[START] Firefox XServer checkbox focus diagnostic'
 trap 'echo "[ERROR] line=$LINENO exit=$?"; ls -lh screenshots/ 2>/dev/null || true; tail -n 30 firefox-standalone.log 2>/dev/null || true' ERR
 export MOZ_ENABLE_WAYLAND=0 NO_AT_BRIDGE=1
 URL='https://secure.xserver.ne.jp/xapanel/login/xvps'
 mkdir -p screenshots "$HOME/.mozilla/firefox"
 openbox > openbox.log 2>&1 &
 WM_PID=$!
-# Use a profile under HOME rather than /tmp (important for confined Firefox packages).
 PROFILE=$(mktemp -d "$HOME/.mozilla/firefox/standalone-test.XXXXXX")
 cat > "$PROFILE/user.js" <<'PREFS'
 user_pref("browser.aboutwelcome.enabled", false);
@@ -24,17 +24,15 @@ cleanup() {
 trap cleanup EXIT
 sleep 2
 FIREFOX_BIN=/usr/bin/firefox
-[[ -x "$FIREFOX_BIN" ]] || { echo "Missing /usr/bin/firefox"; exit 5; }
+[[ -x "$FIREFOX_BIN" ]] || { echo 'Missing /usr/bin/firefox'; exit 5; }
 REAL_BIN=$(readlink -f "$FIREFOX_BIN")
 echo "Firefox binary: $REAL_BIN"
-if [[ "$REAL_BIN" == /snap/* ]]; then echo "ERROR: Snap Firefox detected"; exit 5; fi
+if [[ "$REAL_BIN" == /snap/* ]]; then echo 'ERROR: Snap Firefox detected'; exit 5; fi
 "$FIREFOX_BIN" --version
-printf 'Profile directory: %s\n' "$PROFILE"
 "$FIREFOX_BIN" --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "$URL" > firefox-standalone.log 2>&1 &
 FF_PID=$!
-echo "[INFO] Browser launched; checking page window"
+echo '[INFO] Browser launched'
 sleep 18
-printf '\n===== Firefox windows =====\n'
 WINDOW_ID=''
 MAX_AREA=0
 while IFS= read -r wid; do
@@ -45,63 +43,36 @@ while IFS= read -r wid; do
   h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
   printf 'id=%s title=%s width=%s height=%s\n' "$wid" "$title" "$w" "$h"
   if [[ "$title" == *'Profile Missing'* ]]; then
-    echo 'ERROR: Firefox profile missing dialog detected'
     scrot screenshots/firefox_profile_error.png || true
-    tail -n 60 firefox-standalone.log || true
     exit 3
   fi
-  if [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]] && ((w*h > MAX_AREA)); then
+  if [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]] && (( w*h > MAX_AREA )); then
     WINDOW_ID=$wid; MAX_AREA=$((w*h))
   fi
 done < <(xdotool search --onlyvisible --class firefox 2>/dev/null || true)
 if [[ -z "$WINDOW_ID" || "$MAX_AREA" -lt 300000 ]]; then
   echo 'ERROR: No full-size Firefox page window'
   scrot screenshots/firefox_startup_error.png || true
-  tail -n 60 firefox-standalone.log || true
   exit 4
 fi
-echo "Selected Firefox page window: $WINDOW_ID"
-xdotool getwindowgeometry --shell "$WINDOW_ID"
 xdotool windowactivate --sync "$WINDOW_ID" || true
 xdotool windowfocus --sync "$WINDOW_ID" || true
-scrot screenshots/firefox_before.png
+scrot screenshots/xserver_before.png
 xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
-printf '\n===== Direct XServer form interaction =====\n'
-# Do not use Tab traversal: Firefox may still have focus in browser chrome.
-# Click the visible XServer fields directly, then type the test values.
-# Coordinates are relative to the 1280x900 Firefox window shown by this script.
-# They match the XServer login layout in the supplied screenshot.
-click_page() {
-  local x="$1" y="$2"
-  xdotool mousemove --sync --window "$WINDOW_ID" "$x" "$y"
-  xdotool click --clearmodifiers 1
-  sleep 0.5
-}
 
-echo "[INFO] Click username field"
-click_page 640 425
-xdotool type --clearmodifiers --delay 80 'TEST_USERNAME'
+echo '[INFO] Keyboard focus inspection on XServer'
+xdotool key --clearmodifiers ctrl+l
 sleep 1
-scrot screenshots/xserver_username.png
-
-echo "[INFO] Click password field"
-click_page 640 515
-xdotool type --clearmodifiers --delay 80 'TEST_PASSWORD'
+# Return focus from the address bar to the document without changing the URL.
+xdotool key --clearmodifiers Escape
 sleep 1
-scrot screenshots/xserver_password.png
+for i in $(seq 1 12); do
+  xdotool key --clearmodifiers Tab
+  sleep 0.6
+  echo "Tab $i: X11 focus $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
+  scrot "screenshots/xserver_tab_$(printf '%02d' "$i").png"
+done
 
-echo "[INFO] Click the visible Cloudflare Turnstile checkbox"
-# This is a normal mouse click on the actual checkbox shown on the XServer page.
-# Do not send Space: focus may be inside the Turnstile iframe or elsewhere.
-scrot screenshots/xserver_checkbox_before.png
-click_page 512 595
-sleep 4
-scrot screenshots/xserver_checkbox_after.png
-
-echo "[OK] XServer page screenshots saved."
-echo "[INFO] Review xserver_username.png and xserver_password.png to verify field placement."
-echo "[INFO] Review xserver_checkbox_before.png and xserver_checkbox_after.png to see the real Turnstile response."
-echo "[DONE] No login button was clicked; no login was submitted."
-
-echo '[DONE] Screenshots:'
+echo '[INFO] Focus screenshots complete. No credentials entered; no checkbox activated; no login submitted.'
+echo '[INFO] Inspect screenshots to identify whether Turnstile is keyboard-focusable.'
 ls -lh screenshots/*.png
