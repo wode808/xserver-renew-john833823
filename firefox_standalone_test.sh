@@ -65,13 +65,7 @@ scrot screenshots/firefox_before.png
 xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
 printf '\n===== Pointer before =====\n'
 xdotool getmouselocation --shell
-printf '\n===== Keyboard control =====\n'
-xdotool key --clearmodifiers ctrl+l
-xdotool type --clearmodifiers --delay 100 'X11_ADDRESS_TEST_123'
-sleep 1
-scrot screenshots/firefox_address_test.png
-xdotool key --clearmodifiers Escape
-sleep 1
+printf '\n===== Mouse-only test (no prior Ctrl+L) =====\n'
 if [[ -n "${CLICK_X:-}" && -n "${CLICK_Y:-}" ]]; then
   [[ "$CLICK_X" =~ ^[0-9]+$ && "$CLICK_Y" =~ ^[0-9]+$ ]] || { echo 'Invalid coordinates'; exit 2; }
   echo "Clicking ordinary username field at $CLICK_X,$CLICK_Y"
@@ -81,9 +75,11 @@ if [[ -n "${CLICK_X:-}" && -n "${CLICK_Y:-}" ]]; then
   if [[ "$POINTER_WINDOW" =~ ^[0-9]+$ && "$POINTER_WINDOW" != 0 ]]; then
     xwininfo -id "$POINTER_WINDOW" || true
   fi
+  scrot screenshots/firefox_pointer_position.png
   xdotool mousedown 1
   sleep 0.2
   xdotool mouseup 1
+  echo "Focus after click: $(xdotool getwindowfocus || true)"
   scrot screenshots/firefox_click_focus.png
   xdotool type --clearmodifiers --delay 120 'X11_INPUT_TEST_123'
   sleep 2
