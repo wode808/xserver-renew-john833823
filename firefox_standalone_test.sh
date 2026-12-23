@@ -38,7 +38,27 @@ xdotool getwindowgeometry --shell "$WINDOW_ID"
 xdotool windowactivate --sync "$WINDOW_ID" || true
 xdotool windowfocus --sync "$WINDOW_ID" || true
 echo "Focused window: $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
+echo '===== X11 window tree ====='
+xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
+head -n 70 x11_window_tree.txt
+echo '===== X11 active and focus ====='
+xdotool getactivewindow 2>/dev/null || true
+xdotool getwindowfocus 2>/dev/null || true
+echo '===== Firefox window properties ====='
+xprop -id "$WINDOW_ID" WM_CLASS _NET_WM_PID _NET_WM_STATE 2>/dev/null || true
 scrot screenshots/firefox_before.png
+# Test keyboard delivery through the Firefox address bar first.
+echo '===== Ctrl+L address bar test ====='
+xdotool windowactivate --sync "$WINDOW_ID" || true
+xdotool key --clearmodifiers ctrl+l
+sleep 1
+xdotool type --clearmodifiers --delay 100 'X11_ADDRESS_TEST_123'
+sleep 2
+scrot screenshots/firefox_address_test.png
+echo "Focus after address test: $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
+# Restore the page without navigating to the test string.
+xdotool key --clearmodifiers Escape
+sleep 1
 if [ -n "${CLICK_X:-}" ] && [ -n "${CLICK_Y:-}" ]; then
   if ! [[ "$CLICK_X" =~ ^[0-9]+$ && "$CLICK_Y" =~ ^[0-9]+$ ]]; then
     echo 'Coordinates must be nonnegative integers'; exit 2
