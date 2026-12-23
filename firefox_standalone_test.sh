@@ -4,29 +4,47 @@ export MOZ_ENABLE_WAYLAND=0
 export NO_AT_BRIDGE=1
 URL='https://secure.xserver.ne.jp/xapanel/login/xvps'
 mkdir -p screenshots
-# Direct Firefox process: no Selenium, geckodriver or WebDriver.
-firefox --no-remote --new-instance "$URL" > firefox-standalone.log 2>&1 &
+PROFILE="$(mktemp -d)"
+cat > "$PROFILE/user.js" <<'PREFS'
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.translations.automaticallyPopup", false);
+user_pref("browser.translations.enable", false);
+user_pref("datareporting.policy.firstRunURL", "");
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+PREFS
+firefox --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "$URL" > firefox-standalone.log 2>&1 &
 FIREFOX_PID=$!
-trap 'kill "$FIREFOX_PID" 2>/dev/null || true' EXIT
-sleep 15
-WINDOW_ID="$(xdotool search --onlyvisible --class firefox 2>/dev/null | tail -n 1 || true)"
-if [ -z "$WINDOW_ID" ]; then
-  echo 'Firefox visible window not found'
-  exit 1
-fi
-xdotool windowactivate --sync "$WINDOW_ID" || true
+trap 'kill "$FIREFOX_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
+sleep 18
+# Pick largest visible Firefox window rather than a small popup.
+WINDOW_ID=''
+MAX_AREA=0
+while IFS= read -r wid; do
+  [ -n "$wid" ] || continue
+  geo="$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null || true)"
+  width="$(printf '%s\n' "$geo" | sed -n 's/^WIDTH=//p')"
+  height="$(printf '%s\n' "$geo" | sed -n 's/^HEIGHT=//p')"
+  if [[ "$width" =~ ^[0-9]+$ && "$height" =~ ^[0-9]+$ ]]; then
+    area=$((width * height))
+    if ((area > MAX_AREA)); then WINDOW_ID="$wid"; MAX_AREA="$area"; fi
+  fi
+done < <(xdotool search --onlyvisible --class firefox 2>/dev/null || true)
+if [ -z "$WINDOW_ID" ]; then echo 'Firefox visible window not found'; exit 1; fi
+echo "Selected Firefox window: $WINDOW_ID"
 xdotool getwindowgeometry --shell "$WINDOW_ID"
+# No windowactivate: Xvfb has no EWMH window manager.
 scrot screenshots/firefox_before.png
-# Optional manual coordinate test: set CLICK_X and CLICK_Y in workflow env.
-# Leave unset for observation-only mode.
 if [ -n "${CLICK_X:-}" ] && [ -n "${CLICK_Y:-}" ]; then
-  case "$CLICK_X:$CLICK_Y" in
-    *[!0-9:]* ) echo 'Coordinates must be nonnegative integers'; exit 2;;
-  esac
+  if ! [[ "$CLICK_X" =~ ^[0-9]+$ && "$CLICK_Y" =~ ^[0-9]+$ ]]; then
+    echo 'Coordinates must be nonnegative integers'; exit 2
+  fi
   echo "Clicking screen coordinates: $CLICK_X $CLICK_Y"
   xdotool mousemove --sync "$CLICK_X" "$CLICK_Y"
   xdotool click 1
   sleep 12
   scrot screenshots/firefox_after.png
 fi
-printf 'Standalone Firefox test complete. No WebDriver was used.\n'
+echo 'Standalone Firefox diagnostic finished (no WebDriver).'
