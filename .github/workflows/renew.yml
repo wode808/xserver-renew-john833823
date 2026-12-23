@@ -256,7 +256,11 @@ jobs:
             xvfb \
             x11-utils \
             xdotool \
-            scrot
+              scrot \
+              fonts-liberation \
+              fonts-noto-core \
+              libgl1 \
+              libgbm1
 
       - name: 🐍 安装 Python 依赖
         run: |
