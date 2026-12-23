@@ -65,25 +65,15 @@ scrot screenshots/firefox_before.png
 xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
 printf '\n===== Pointer before =====\n'
 xdotool getmouselocation --shell
-printf '\n===== Mouse-only test (no prior Ctrl+L) =====\n'
-if [[ -n "${CLICK_X:-}" && -n "${CLICK_Y:-}" ]]; then
-  [[ "$CLICK_X" =~ ^[0-9]+$ && "$CLICK_Y" =~ ^[0-9]+$ ]] || { echo 'Invalid coordinates'; exit 2; }
-  echo "Clicking ordinary username field at $CLICK_X,$CLICK_Y"
-  xdotool mousemove --sync "$CLICK_X" "$CLICK_Y"
-  xdotool getmouselocation --shell
-  POINTER_WINDOW=$(xdotool getmouselocation --shell | sed -n 's/^WINDOW=//p')
-  if [[ "$POINTER_WINDOW" =~ ^[0-9]+$ && "$POINTER_WINDOW" != 0 ]]; then
-    xwininfo -id "$POINTER_WINDOW" || true
-  fi
-  scrot screenshots/firefox_pointer_position.png
-  xdotool mousedown 1
-  sleep 0.2
-  xdotool mouseup 1
-  echo "Focus after click: $(xdotool getwindowfocus || true)"
-  scrot screenshots/firefox_click_focus.png
-  xdotool type --clearmodifiers --delay 120 'X11_INPUT_TEST_123'
-  sleep 2
-  scrot screenshots/firefox_input_test.png
-fi
+printf '\n===== Keyboard Tab navigation diagnostic =====\n'
+# Start from address bar, then move focus using Tab without clicking.
+xdotool key --clearmodifiers ctrl+l
+sleep 1
+for i in $(seq 1 12); do
+  xdotool key --clearmodifiers Tab
+  sleep 0.5
+  printf 'Tab %02d: focused X11 window %s\n' "$i" "$(xdotool getwindowfocus 2>/dev/null || echo unknown)"
+  scrot "screenshots/firefox_tab_$(printf '%02d' "$i").png"
+done
 scrot screenshots/firefox_after.png
-echo 'Diagnostic finished. No login submitted.'
+echo 'Keyboard-only diagnostic finished. No text entered and no login submitted.'
