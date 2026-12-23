@@ -3,38 +3,26 @@ on:
   workflow_dispatch:
     inputs:
       click_x:
-        description: 'Optional X11 screen X coordinate (leave blank for screenshot-only test)'
+        description: 'X coordinate for ordinary username field'
         required: false
-        type: string
+        default: '824'
       click_y:
-        description: 'Optional X11 screen Y coordinate (leave blank for screenshot-only test)'
+        description: 'Y coordinate for ordinary username field'
         required: false
-        type: string
+        default: '428'
 jobs:
-  firefox-test:
+  diagnose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: browser-actions/setup-firefox@v1
-        with:
-          firefox-version: latest
-      - name: Install X11 tools
+      - name: Install Firefox and X11 diagnostics
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xdotool scrot openbox
-      - name: Disable Firefox first-run notices
+          sudo apt-get install -y firefox xvfb openbox xdotool scrot x11-utils
+      - name: Configure Firefox first-run policy
         run: |
           sudo mkdir -p /etc/firefox/policies
-          sudo tee /etc/firefox/policies/policies.json > /dev/null <<'JSON'
-          {
-            "policies": {
-              "SkipTermsOfUse": true,
-              "OverrideFirstRunPage": "",
-              "TranslateEnabled": false
-            }
-          }
-          JSON
-          python -m json.tool /etc/firefox/policies/policies.json > /dev/null
+          echo '{"policies":{"SkipTermsOfUse":true,"DisableFirefoxStudies":true,"DontCheckDefaultBrowser":true,"OverrideFirstRunPage":"","OverridePostUpdatePage":""}}' | sudo tee /etc/firefox/policies/policies.json
       - name: Standalone Firefox test
         env:
           CLICK_X: ${{ inputs.click_x }}
@@ -42,11 +30,14 @@ jobs:
         run: |
           chmod +x firefox_standalone_test.sh
           xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' bash firefox_standalone_test.sh
-      - uses: actions/upload-artifact@v4
+      - name: Upload diagnostics
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: firefox-standalone-debug
           path: |
             screenshots/*.png
+            x11_window_tree.txt
             firefox-standalone.log
+            openbox.log
           if-no-files-found: ignore
