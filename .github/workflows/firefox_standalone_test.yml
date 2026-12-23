@@ -18,7 +18,20 @@ jobs:
       - name: Install Firefox and X11 diagnostics
         run: |
           sudo apt-get update
-          sudo apt-get install -y firefox xvfb openbox xdotool scrot x11-utils
+          sudo apt-get install -y wget gnupg ca-certificates xvfb openbox xdotool scrot x11-utils
+          sudo install -d -m 0755 /etc/apt/keyrings
+          wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O /tmp/mozilla-key.asc
+          FINGERPRINT=$(gpg --show-keys --with-colons /tmp/mozilla-key.asc | awk -F: '$1=="fpr" {print $10; exit}')
+          test "$FINGERPRINT" = '35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3'
+          sudo cp /tmp/mozilla-key.asc /etc/apt/keyrings/packages.mozilla.org.asc
+          echo 'deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main' | sudo tee /etc/apt/sources.list.d/mozilla.list
+          printf 'Package: firefox*\nPin: origin packages.mozilla.org\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/mozilla
+          sudo apt-get update
+          sudo apt-get install -y firefox
+          echo '===== Firefox package ====='
+          apt-cache policy firefox | head -n 20
+          readlink -f /usr/bin/firefox
+          /usr/bin/firefox --version
       - name: Configure Firefox first-run policy
         run: |
           sudo mkdir -p /etc/firefox/policies
