@@ -22,6 +22,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xdotool scrot
+      - name: Disable Firefox first-run notices
+        run: |
+          sudo mkdir -p /etc/firefox/policies
+          sudo tee /etc/firefox/policies/policies.json > /dev/null <<'JSON'
+          {
+            "policies": {
+              "SkipTermsOfUse": true,
+              "OverrideFirstRunPage": "",
+              "TranslateEnabled": false
+            }
+          }
+          JSON
+          python -m json.tool /etc/firefox/policies/policies.json > /dev/null
       - name: Standalone Firefox test
         env:
           CLICK_X: ${{ inputs.click_x }}
