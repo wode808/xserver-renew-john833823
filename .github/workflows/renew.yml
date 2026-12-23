@@ -252,20 +252,25 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            google-chrome-stable \
             xvfb \
             x11-utils \
             xdotool \
-              scrot \
-              fonts-liberation \
-              fonts-noto-core \
-              libgl1 \
-              libgbm1
+            scrot
+
+      - name: 🦊 安装 Firefox
+        uses: browser-actions/setup-firefox@v1
+        with:
+          firefox-version: latest
+
+      - name: 🔎 检查 Firefox
+        run: |
+          firefox --version
+          command -v firefox
 
       - name: 🐍 安装 Python 依赖
         run: |
           pip install seleniumbase
-          seleniumbase install chromedriver
+          seleniumbase install geckodriver
 
       - name: 🚀 运行脚本
         env:
