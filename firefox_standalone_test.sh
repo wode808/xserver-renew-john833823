@@ -66,13 +66,28 @@ sleep 1
 # Return focus from the address bar to the document without changing the URL.
 xdotool key --clearmodifiers Escape
 sleep 1
-for i in $(seq 1 12); do
+for i in $(seq 1 6); do
   xdotool key --clearmodifiers Tab
-  sleep 0.6
+  sleep 0.8
   echo "Tab $i: X11 focus $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
+  if [[ "$i" == 4 ]]; then
+    echo '[TEST] Entering dummy account text'
+    xdotool type --clearmodifiers --delay 100 'TEST_USER'
+  elif [[ "$i" == 5 ]]; then
+    echo '[TEST] Entering dummy password text'
+    xdotool type --clearmodifiers --delay 100 'TEST_PASS'
+  elif [[ "$i" == 6 ]]; then
+    echo '[TEST] Turnstile focus screenshot before Space'
+    scrot screenshots/xserver_checkbox_before_space.png
+    xdotool key --clearmodifiers space
+    echo '[TEST] Space sent; waiting for widget response'
+    sleep 8
+    scrot screenshots/xserver_checkbox_after_space.png
+  fi
+  sleep 1
   scrot "screenshots/xserver_tab_$(printf '%02d' "$i").png"
 done
 
-echo '[INFO] Focus screenshots complete. No credentials entered; no checkbox activated; no login submitted.'
-echo '[INFO] Inspect screenshots to identify whether Turnstile is keyboard-focusable.'
+echo '[DONE] Dummy credentials only. Login button was not pressed.'
+echo '[NOTE] Screenshot changes alone do not prove a valid Turnstile token.'
 ls -lh screenshots/*.png
