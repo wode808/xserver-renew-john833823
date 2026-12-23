@@ -21,7 +21,7 @@ jobs:
       - name: Install X11 tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xdotool scrot
+          sudo apt-get install -y xvfb xdotool scrot openbox
       - name: Disable Firefox first-run notices
         run: |
           sudo mkdir -p /etc/firefox/policies
