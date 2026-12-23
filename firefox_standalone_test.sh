@@ -66,50 +66,42 @@ xdotool windowactivate --sync "$WINDOW_ID" || true
 xdotool windowfocus --sync "$WINDOW_ID" || true
 scrot screenshots/firefox_before.png
 xwininfo -root -tree > x11_window_tree.txt 2>&1 || true
-printf '\n===== Pointer before =====\n'
-xdotool getmouselocation --shell
-printf '\n===== Keyboard-only username input diagnostic =====\n'
-# Do not press Ctrl+L here: it focuses the browser address bar, not the webpage.
-# Start keyboard navigation from the loaded XServer page.
-sleep 1
-for i in $(seq 1 4); do
-  xdotool key --clearmodifiers Tab
+printf '\n===== Direct XServer form interaction =====\n'
+# Do not use Tab traversal: Firefox may still have focus in browser chrome.
+# Click the visible XServer fields directly, then type the test values.
+# Coordinates are relative to the 1280x900 Firefox window shown by this script.
+# They match the XServer login layout in the supplied screenshot.
+click_page() {
+  local x="$1" y="$2"
+  xdotool mousemove --sync --window "$WINDOW_ID" "$x" "$y"
+  xdotool click --clearmodifiers 1
   sleep 0.5
-  echo "Tab $i: X11 focus $(xdotool getwindowfocus 2>/dev/null || echo unknown)"
-  scrot "screenshots/firefox_tab_$(printf '%02d' "$i").png"
-done
-echo 'Tab 04: entering dummy username on XServer page'
-xdotool type --clearmodifiers --delay 100 'TEST_USERNAME'
+}
+
+echo "[INFO] Click username field"
+click_page 640 425
+xdotool type --clearmodifiers --delay 80 'TEST_USERNAME'
 sleep 1
 scrot screenshots/xserver_username.png
-xdotool key --clearmodifiers Tab
-sleep 1
-scrot screenshots/xserver_password_focus.png
-xdotool type --clearmodifiers --delay 100 'TEST_PASSWORD'
+
+echo "[INFO] Click password field"
+click_page 640 515
+xdotool type --clearmodifiers --delay 80 'TEST_PASSWORD'
 sleep 1
 scrot screenshots/xserver_password.png
-xdotool key --clearmodifiers Tab
-sleep 1
-scrot screenshots/xserver_turnstile_focus.png
-echo '[OK] XServer form screenshots saved; no login submitted.'
 
-printf '\n===== XServer webpage checkbox Space key test =====\n'
-
-# Focus remains in the XServer webpage after the password-field Tab.
-# Capture the actual server page before and after sending Space.
-echo "[INFO] Active Firefox window:"
-xdotool getwindowfocus
-xdotool getwindowname "$(xdotool getwindowfocus)"
-echo "[INFO] Keyboard focus window:"
-xdotool getwindowfocus
+echo "[INFO] Click the visible Cloudflare Turnstile checkbox"
+# This is a normal mouse click on the actual checkbox shown on the XServer page.
+# Do not send Space: focus may be inside the Turnstile iframe or elsewhere.
 scrot screenshots/xserver_checkbox_before.png
-
-echo "[INFO] Sending Space to the currently focused XServer webpage element"
-xdotool key --clearmodifiers space
-sleep 3
+click_page 512 595
+sleep 4
 scrot screenshots/xserver_checkbox_after.png
-echo "[OK] Captured the XServer page before and after Space."
-echo '[DONE] No local HTML page was created or opened; no login submitted.'
+
+echo "[OK] XServer page screenshots saved."
+echo "[INFO] Review xserver_username.png and xserver_password.png to verify field placement."
+echo "[INFO] Review xserver_checkbox_before.png and xserver_checkbox_after.png to see the real Turnstile response."
+echo "[DONE] No login button was clicked; no login was submitted."
 
 echo '[DONE] Screenshots:'
 ls -lh screenshots/*.png
