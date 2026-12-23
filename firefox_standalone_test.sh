@@ -21,10 +21,14 @@ cleanup() {
 }
 trap cleanup EXIT
 sleep 2
-printf 'Firefox binary: '; command -v firefox
-firefox --version || true
+FIREFOX_BIN=/usr/bin/firefox
+[[ -x "$FIREFOX_BIN" ]] || { echo "Missing /usr/bin/firefox"; exit 5; }
+REAL_BIN=$(readlink -f "$FIREFOX_BIN")
+echo "Firefox binary: $REAL_BIN"
+if [[ "$REAL_BIN" == /snap/* ]]; then echo "ERROR: Snap Firefox detected"; exit 5; fi
+"$FIREFOX_BIN" --version
 printf 'Profile directory: %s\n' "$PROFILE"
-firefox --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "$URL" > firefox-standalone.log 2>&1 &
+"$FIREFOX_BIN" --no-remote --new-instance --profile "$PROFILE" --width 1280 --height 900 "$URL" > firefox-standalone.log 2>&1 &
 FF_PID=$!
 sleep 18
 printf '\n===== Firefox windows =====\n'
